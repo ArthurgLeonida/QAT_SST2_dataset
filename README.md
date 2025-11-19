@@ -1,12 +1,20 @@
-# Quantization-Aware Training (QAT) for Text Classification with Hugging Face Optimum & ONNX
+# Model Quantization for Text Classification: QAT, PTQ & ONNX Optimization
 
 ## Project Overview
 
-This project demonstrates the implementation and evaluation of Quantization-Aware Training (QAT) on a Transformer model for a text classification task (Sentiment Analysis). The goal is to optimize model size and inference speed (on both CPU and GPU) while maintaining high accuracy, leveraging the Hugging Face Optimum library and ONNX Runtime. This project aims to achieve a high-performing quantized model deployable on various devices.
+This project demonstrates the implementation and evaluation of **multiple quantization techniques** (QAT, Static PTQ, Dynamic PTQ) on a Transformer model for sentiment analysis. The goal is to optimize model size and inference speed (on both CPU and GPU) while maintaining high accuracy, leveraging PyTorch, Hugging Face Optimum, and ONNX Runtime.
 
 ## Objective
 
-To implement and evaluate Quantization-Aware Training (QAT) on a Transformer model for a text classification task, demonstrating the trade-offs between model size, inference speed (on both CPU and GPU), and accuracy using the Hugging Face Optimum library and ONNX Runtime.
+To comprehensively compare **Quantization-Aware Training (QAT)**, **Post-Training Quantization (PTQ)**, and baseline models on a text classification task, demonstrating the trade-offs between model size, inference speed (on both CPU and GPU), and accuracy.
+
+### Quantization Approaches Implemented
+
+1. **Baseline (FP32)**: Full-precision fine-tuned DistilBERT
+2. **Dynamic Quantization (PTQ)**: Post-training quantization of weights to INT8, activations remain FP32
+3. **Static Quantization (PTQ)**: Post-training quantization of both weights and activations with calibration
+4. **Quantization-Aware Training (QAT)**: Training with fake quantization nodes to learn quantization-aware weights
+5. **ONNX Export with Quantization**: Export quantized models to ONNX format for optimized inference
 
 ### Task & Dataset
 

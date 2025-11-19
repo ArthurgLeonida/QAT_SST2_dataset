@@ -21,13 +21,21 @@ LEARNING_RATE = 2e-5
 WEIGHT_DECAY = 0.01
 USE_FP16 = True # Set to True if your GPU supports it (my RTX 3050 does)
 
-# Quantization and Pruning Settings
-PRUNING_AMOUNT = 0.2 # Percentage of weights to prune (20%)
+# Quantization Settings
 NUM_QAT_EPOCHS = 3 # Fewer epochs for QAT fine-tuning
-QAT_LEARNING_RATE = 2e-5
+QAT_LEARNING_RATE = 5e-6  # Lower learning rate for QAT (typically 1/10 to 1/4 of baseline)
+
+# Calibration settings for Static PTQ
+NUM_CALIBRATION_SAMPLES = 100  # Number of samples to use for calibration
+
+# Pruning Settings (for future implementation)
+PRUNING_AMOUNT = 0.2 # Percentage of weights to prune (20%)
 
 # Multiprocessing
 NUM_PROCESSES_FOR_MAP = 6 # Number of processes for datasets.map() (adjust based on your CPU cores)
 
 # Subset for quick testing (set to -1 or a very large number for full dataset)
 SUBSET_SIZE = -1  # Use -1 for full dataset, or set a specific number for a subset
+
+# Logging
+LOG_LEVEL = "INFO"  # Options: DEBUG, INFO, WARNING, ERROR

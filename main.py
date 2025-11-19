@@ -1,117 +1,103 @@
 import multiprocessing
-import os
-from functools import partial
 import torch
-# Import modules from src directory
+import logging
 from src.data_preparation import load_and_preprocess_data, get_subsetted_datasets
 from src.train_baseline import train_baseline_model
-from src.evaluate_models import evaluate_pytorch_model, evaluate_onnx_model
-from src.train_qat import train_qat_model
-
-# Import configuration from config.py
+from src.train_qat import train_qat_pytorch, export_qat_to_onnx
+from src.quantization import apply_dynamic_quantization, apply_static_quantization
+from src.compare_models import ModelComparator
 from config import (
-    MODEL_NAME,
-    MAX_SEQUENCE_LENGTH,
-    TOKENIZER_SAVE_PATH,
-    TOKENIZED_DATASET_SAVE_PATH,
-    NUM_PROCESSES_FOR_MAP,
-    SUBSET_SIZE,
-    BASELINE_OUTPUT_DIR,
-    PER_DEVICE_EVAL_BATCH_SIZE,
-    PER_DEVICE_TRAIN_BATCH_SIZE,
-    LEARNING_RATE,
-    WEIGHT_DECAY,
-    NUM_TRAIN_EPOCHS,
-    FINE_TUNED_MODEL_SAVE_PATH,
-    NUM_QAT_EPOCHS,
-    QUANTIZED_QAT_MODEL_SAVE_PATH
+    MODEL_NAME, MAX_SEQUENCE_LENGTH, TOKENIZER_SAVE_PATH,
+    TOKENIZED_DATASET_SAVE_PATH, NUM_PROCESSES_FOR_MAP, SUBSET_SIZE,
+    BASELINE_OUTPUT_DIR, PER_DEVICE_EVAL_BATCH_SIZE, PER_DEVICE_TRAIN_BATCH_SIZE,
+    LEARNING_RATE, WEIGHT_DECAY, NUM_TRAIN_EPOCHS, FINE_TUNED_MODEL_SAVE_PATH,
+    NUM_QAT_EPOCHS, QUANTIZED_QAT_MODEL_SAVE_PATH, ONNX_MODEL_SAVE_PATH
 )
+
+# Configure logging
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
 
 if __name__ == '__main__':
     multiprocessing.set_start_method('spawn', force=True)
 
-    # --- Verify GPU/Device ---
-    if torch.cuda.is_available():
-        print("CUDA (NVIDIA GPU) is available! Using GPU for acceleration.")
-        print(f"CUDA device name: {torch.cuda.get_device_name(0)}")
-    else:
-        print("CUDA (NVIDIA GPU) is NOT available. Training will run on CPU.")
+    # 1. Setup Device
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    logger.info(f"Using device: {device}")
 
-    # --- Load and Prepare Data ---
-    sst2_ds, tokenized_ds, parent_tokenizer = load_and_preprocess_data(
-            model_name=MODEL_NAME,
-            tokenizer_save_path=TOKENIZER_SAVE_PATH,
-            tokenized_dataset_save_path=TOKENIZED_DATASET_SAVE_PATH,
-            max_length=MAX_SEQUENCE_LENGTH,
-            num_processes_for_map=NUM_PROCESSES_FOR_MAP
-        )
-    
-    # print("\nFinal preprocessed dataset splits:", tokenized_ds.keys())
-    # print("Shape of train set:", tokenized_ds['train'].shape)
-    # print("Shape of validation set:", tokenized_ds['validation'].shape)
-    # print("Shape of test set:", tokenized_ds['test'].shape)
+    # 2. Data Preparation
+    logger.info("Loading and preprocessing data...")
+    sst2_ds, tokenized_ds, tokenizer = load_and_preprocess_data(
+        model_name=MODEL_NAME,
+        tokenizer_save_path=TOKENIZER_SAVE_PATH,
+        tokenized_dataset_save_path=TOKENIZED_DATASET_SAVE_PATH,
+        max_length=MAX_SEQUENCE_LENGTH,
+        num_processes_for_map=NUM_PROCESSES_FOR_MAP
+    )
 
-    # --- Get Subsetted Datasets ---
     tok_train_ds, tok_val_ds = get_subsetted_datasets(
         tokenized_ds=tokenized_ds,
         train_subset_size=SUBSET_SIZE,
     )
 
-    ################################## Fine-Tuned Baseline Model Training ##################################
-    '''
-    print("\nStarting baseline model training...")
-    train_baseline_model(
-        model_name=MODEL_NAME,
-        output_dir=BASELINE_OUTPUT_DIR,
-        num_train_epochs=NUM_TRAIN_EPOCHS,
-        per_device_train_batch_size=PER_DEVICE_TRAIN_BATCH_SIZE,
-        per_device_eval_batch_size=PER_DEVICE_EVAL_BATCH_SIZE,
-        learning_rate=LEARNING_RATE,
-        weight_decay=WEIGHT_DECAY,
-        train_ds=tok_train_ds,
-        eval_ds=tok_val_ds,
-        save_path=FINE_TUNED_MODEL_SAVE_PATH,
-        tokenizer=parent_tokenizer
-    )
-    print("Baseline model Fine-Tuning complete!")
-    '''
-    print("\nStarting evaluation of the baseline model...")
-    evaluate_pytorch_model(
-        model_path=FINE_TUNED_MODEL_SAVE_PATH,
-        eval_dataset=tok_val_ds,
-        batch_size=PER_DEVICE_EVAL_BATCH_SIZE,
-        tokenizer=parent_tokenizer
-    )
-    print("Baseline model evaluation complete!")
+    # 3. Train Baseline (FP32)
+    logger.info("--- Step 1: Baseline Training ---")
+    # Uncomment to retrain baseline
+    # train_baseline_model(
+    #     model_name=MODEL_NAME,
+    #     output_dir=BASELINE_OUTPUT_DIR,
+    #     num_train_epochs=NUM_TRAIN_EPOCHS,
+    #     per_device_train_batch_size=PER_DEVICE_TRAIN_BATCH_SIZE,
+    #     per_device_eval_batch_size=PER_DEVICE_EVAL_BATCH_SIZE,
+    #     learning_rate=LEARNING_RATE,
+    #     weight_decay=WEIGHT_DECAY,
+    #     train_ds=tok_train_ds,
+    #     eval_ds=tok_val_ds,
+    #     save_path=FINE_TUNED_MODEL_SAVE_PATH,
+    #     tokenizer=tokenizer
+    # )
+
+    # 4. Train QAT Model
+    logger.info("--- Step 2: Quantization Aware Training (QAT) ---")
+    # Uncomment to retrain QAT
+    # train_qat_pytorch(
+    #     baseline_model_path=FINE_TUNED_MODEL_SAVE_PATH,
+    #     train_ds=tok_train_ds,
+    #     eval_ds=tok_val_ds,
+    #     tokenizer=tokenizer,
+    #     save_path=QUANTIZED_QAT_MODEL_SAVE_PATH,
+    #     num_epochs=NUM_QAT_EPOCHS
+    # )
     
-    ######################################### QAT Model Training ###########################################
-    '''
-    print("\nStarting Quantization-Aware Training (QAT) model training...")
-    train_qat_model(
-        baseline_model_path=FINE_TUNED_MODEL_SAVE_PATH,
-        output_dir="./results_qat",
-        num_train_epochs_qat=NUM_QAT_EPOCHS,  # Lower than baseline
-        learning_rate_qat=LEARNING_RATE / 4,  # Lower than baseline
-        per_device_train_batch_size=PER_DEVICE_TRAIN_BATCH_SIZE,
-        per_device_eval_batch_size=PER_DEVICE_EVAL_BATCH_SIZE,
-        train_ds=tok_train_ds,
-        eval_ds=tok_val_ds,
-        tokenizer=parent_tokenizer,
-        save_path=QUANTIZED_QAT_MODEL_SAVE_PATH
-    )
-    print("QAT model training complete!")
+    # Export QAT to ONNX
+    # export_qat_to_onnx(
+    #     qat_model_path=QUANTIZED_QAT_MODEL_SAVE_PATH,
+    #     tokenizer=tokenizer,
+    #     onnx_output_path=ONNX_MODEL_SAVE_PATH
+    # )
 
-    print("\nStarting evaluation of the QAT model...")
-    evaluate_onnx_model(
-        onnx_model_path=QUANTIZED_QAT_MODEL_SAVE_PATH,
-        tokenizer=parent_tokenizer,
-        eval_dataset=tok_val_ds,
-        use_gpu=torch.cuda.is_available(),
-        batch_size=PER_DEVICE_EVAL_BATCH_SIZE
-    )
-    print("QAT model evaluation complete!")
-    '''
+    # 5. Comprehensive Comparison
+    logger.info("--- Step 3: Comparing All Models ---")
+    comparator = ModelComparator(tokenizer=tokenizer, eval_dataset=tok_val_ds)
 
+    # Add Baseline
+    comparator.add_pytorch_model(FINE_TUNED_MODEL_SAVE_PATH, "Baseline (FP32)")
 
+    # Add Dynamic PTQ (Created on the fly)
+    from transformers import AutoModelForSequenceClassification
+    baseline_model = AutoModelForSequenceClassification.from_pretrained(FINE_TUNED_MODEL_SAVE_PATH)
+    dynamic_model = apply_dynamic_quantization(baseline_model)
+    comparator.add_pytorch_model(dynamic_model, "Dynamic PTQ (INT8)")
 
+    # Add QAT (if trained)
+    import os
+    if os.path.exists(QUANTIZED_QAT_MODEL_SAVE_PATH):
+        comparator.add_pytorch_model(QUANTIZED_QAT_MODEL_SAVE_PATH, "QAT PyTorch (INT8)")
     
+    if os.path.exists(ONNX_MODEL_SAVE_PATH):
+        comparator.add_onnx_model(ONNX_MODEL_SAVE_PATH, "QAT ONNX (INT8)")
+
+    # Generate Report
+    results = comparator.compare()
+    comparator.print_report()
+    comparator.plot_results()
